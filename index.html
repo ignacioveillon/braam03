@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Advanced BRAAM</title>
+<script src="https://unpkg.com/tone@14.7.77/build/Tone.js"></script>
+</head>
+<body>
+
+<button id="play">Play BRAAM</button>
+
+<script>
+const master = new Tone.Gain(0.9).toDestination();
+
+// --- FX CHAIN ---
+const lowpass = new Tone.Filter(1500, "lowpass");
+
+const distortion = new Tone.WaveShaper((x) => {
+  return Math.tanh(x * 3); // soft clip real
+});
+
+const multiband = new Tone.MultibandCompressor({
+  lowFrequency: 200,
+  highFrequency: 2500
+});
+
+const reverb = new Tone.Reverb({
+  decay: 5,
+  wet: 0.5
+});
+
+const highCut = new Tone.Filter(5000, "lowpass");
+
+lowpass.chain(distortion, multiband, highCut, reverb, master);
+
+// --- BRAAM ---
+function playBraam() {
+  const now = Tone.now();
+  const duration = 4;
+
+  const C2 = Tone.Frequency("C2").toFrequency();
+  const C1 = Tone.Frequency("C1").toFrequency();
+
+  // --- ENV ---
+  const env = new Tone.AmplitudeEnvelope({
+    attack: 0.4,
+    decay: 1.5,
+    sustain: 0.7,
+    release: 2
+  }).connect(lowpass);
+
+  // --- FM CORE (METAL) ---
+  const carrier = new Tone.Oscillator({
+    type: "sawtooth",
+    frequency: C2
+  });
+
+  const modulator = new Tone.Oscillator({
+    type: "sine",
+    frequency: C2 * 1.37 // ratio no entero → metálico
+  });
+
+  const modGain = new Tone.Gain(80); // profundidad FM
+
+  modulator.connect(modGain);
+  modGain.connect(carrier.frequency);
+
+  // --- DETUNED LAYER ---
+  const osc2 = new Tone.Oscillator({
+    type: "sawtooth",
+    frequency: C2,
+    detune: 6
+  });
+
+  const osc3 = new Tone.Oscillator({
+    type: "sawtooth",
+    frequency: C2,
+    detune: -6
+  });
+
+  // --- SUB ---
+  const sub = new Tone.Oscillator({
+    type: "sine",
+    frequency: C1
+  });
+
+  // --- MODULACIÓN (MOVIMIENTO REAL) ---
+  const lfo = new Tone.LFO({
+    frequency: 0.15, // lento → evolución en 4s
+    min: -20,
+    max: 20
+  });
+
+  const filterLFO = new Tone.LFO({
+    frequency: 0.1,
+    min: 800,
+    max: 2000
+  });
+
+  lfo.connect(carrier.detune);
+  filterLFO.connect(lowpass.frequency);
+
+  // conexión
+  carrier.connect(env);
+  osc2.connect(env);
+  osc3.connect(env);
+  sub.connect(env);
+
+  // start
+  carrier.start(now);
+  modulator.start(now);
+  osc2.start(now);
+  osc3.start(now);
+  sub.start(now);
+
+  lfo.start(now);
+  filterLFO.start(now);
+
+  env.triggerAttackRelease(duration, now);
+
+  // stop
+  const stopTime = now + duration + 2;
+
+  carrier.stop(stopTime);
+  modulator.stop(stopTime);
+  osc2.stop(stopTime);
+  osc3.stop(stopTime);
+  sub.stop(stopTime);
+
+  lfo.stop(stopTime);
+  filterLFO.stop(stopTime);
+}
+
+// botón
+document.getElementById("play").addEventListener("click", async () => {
+  await Tone.start();
+  playBraam();
+});
+</script>
+
+</body>
+</html>
